@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.DS_Store
+__MACOSX/
+.idea/
+.vscode/
+target/
+node_modules/
+dist/
+*.log
+*.zip
