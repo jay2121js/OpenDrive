@@ -51,4 +51,3 @@ You need JDK 21, Node.js 22.12 or newer, npm, MongoDB Atlas or a replica set, a 
 The [backend tests](backend/src/test/java/com/jay21213/opendrive/OpenDriveApplicationTests.java) exercise account isolation, quota limits, nested moves and recovery. The frontend has lint and production build checks. Both guides include the commands.
 
 OpenDrive targets a single backend instance. API operations check ownership, but anyone holding a working direct Cloudinary URL may still retrieve that asset. Use non-sensitive files for demos.
-# OpenDrive
