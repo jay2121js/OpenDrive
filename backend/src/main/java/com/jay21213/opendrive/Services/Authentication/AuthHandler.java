@@ -108,7 +108,8 @@ public class AuthHandler {
             if (existingUser != null) {
                 String jwt = jwtUtil.generateToken(email);
                 cookies.setCookies(jwt, response);
-                return ResponseEntity.ok(new UserAuthReponse(existingUser.getEmail(), existingUser.getProfilePictureUrl()));
+                return ResponseEntity.ok(new UserAuthReponse(existingUser.getEmail(), existingUser.getProfilePictureUrl(),
+                        null, existingUser.getId(), existingUser.getName()));
             }
             String name = userInfo.get("name").toString();
             String picture =  userInfo.get("picture").toString();
@@ -123,7 +124,8 @@ public class AuthHandler {
             cookies.setCookies(jwt, response);
             return ResponseEntity
                     .status(HttpStatus.CREATED)
-                    .body(new UserAuthReponse(user.getEmail(), user.getProfilePictureUrl()));
+                    .body(new UserAuthReponse(user.getEmail(), user.getProfilePictureUrl(),
+                        null, user.getId(), user.getName()));
 
         } catch (Exception e) {
             // Log the error and rethrow to ensure transaction rollback

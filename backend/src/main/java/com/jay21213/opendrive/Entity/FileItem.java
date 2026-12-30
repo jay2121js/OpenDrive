@@ -15,6 +15,8 @@ import java.util.List;
 
 @org.springframework.data.mongodb.core.index.CompoundIndex(name="owner_parent_status",
     def="{'userId':1, 'folderId':1, 'trashed':1}")
+@org.springframework.data.mongodb.core.index.CompoundIndex(name="owner_status_recent",
+    def="{'userId':1, 'trashed':1, 'updatedAt':-1}")
 @Document(collection = "files")
 @Data
 @NoArgsConstructor

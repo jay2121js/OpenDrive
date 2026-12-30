@@ -106,7 +106,7 @@ Cloudinary and MongoDB cannot share one atomic operation. Permanent deletion mar
 
 ## Tests and limitations
 
-The [19-test suite](src/test/java/com/jay21213/opendrive/OpenDriveApplicationTests.java) covers session boundaries, cross-account operations, duplicate names, quota limits, failure recovery, nested moves, retention and legacy metadata. Run `./mvnw test` from this directory.
+The [test suite](src/test/java/com/jay21213/opendrive/OpenDriveApplicationTests.java) covers session boundaries, cross-account operations, duplicate names, quota limits, failure recovery, nested moves, retention and legacy metadata. Run `./mvnw test` from this directory.
 
 Tests use a MongoDB substitute and mocked cloud operations. They exercise path updates with transactions disabled. Verify transaction rollback on a real replica set, Google sign-in in a browser and Cloudinary delivery with disposable files before deployment.
 

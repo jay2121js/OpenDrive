@@ -5,7 +5,15 @@ import { toast } from "sonner";
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const login = useCallback(async () => setUser(await session()), []);
+  const login = useCallback(async (profile) => {
+    // Older Render deployments only return username and avatar.
+    if (profile?.id && profile.username) {
+      const { id, name, username, avatar } = profile;
+      setUser({ id, name, email: username, avatar });
+    } else {
+      setUser(await session());
+    }
+  }, []);
   useEffect(() => {
     let live = true;
     const expired = () => setUser(null);

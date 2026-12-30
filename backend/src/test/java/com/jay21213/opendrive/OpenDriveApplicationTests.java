@@ -67,6 +67,25 @@ class OpenDriveApplicationTests {
                 "resource_type","raw","size","3","secure_url","https://example.org/test"));
     }
 
+    @MockBean org.springframework.web.client.RestTemplate google;
+
+    @Test void signInReturnsProfileForNewAndReturningUsers() throws Exception {
+        String email = UUID.randomUUID()+"@example.org";
+        when(google.postForEntity(anyString(),any(),eq(Map.class)))
+            .thenReturn(org.springframework.http.ResponseEntity.ok(Map.of("id_token","test-token")));
+        when(google.getForEntity(anyString(),eq(Map.class)))
+            .thenReturn(org.springframework.http.ResponseEntity.ok(Map.of("email",email,"name","Test User",
+                "picture","https://example.org/avatar","aud","test","email_verified",true)));
+        for (int expected : new int[]{201,200}) {
+            mvc.perform(post("/google/signin").param("code","mock").header("Origin","http://localhost:5173"))
+                .andExpect(status().is(expected))
+                .andExpect(jsonPath("$.username").value(email))
+                .andExpect(jsonPath("$.name").value("Test User"))
+                .andExpect(jsonPath("$.id").isNotEmpty())
+                .andExpect(jsonPath("$.password").doesNotExist());
+        }
+    }
+
     @Test void apiBoundary() throws Exception {
         mvc.perform(get("/drive/ok")).andExpect(status().isOk());
         mvc.perform(get("/drive")).andExpect(status().isUnauthorized());
@@ -263,6 +282,14 @@ class OpenDriveApplicationTests {
         files.change(a,f.getId(),true,true);
         files.upload(a,dir,"spec.pdf",data);
         assertThrows(ResponseStatusException.class,()->files.change(a,f.getId(),true,false));
+    }
+
+    @Test void directoryPathsReuseBreadcrumbs() {
+        var nested = folders.createFolder("nested",a,dir,null);
+        files.upload(a,nested.getId(),"note.txt",data);
+        var page = reads.list(a,nested.getId(),DIRECTORY);
+        assertEquals("My files / docs / nested",page.getFileItems().getFirst().location());
+        assertEquals("My files",reads.list(a,a,DIRECTORY).getFolders().getFirst().location());
     }
 
     @Test void globalResultsStayPrivateAndRespectTrashedAncestors() {

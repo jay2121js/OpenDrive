@@ -1,3 +1,4 @@
+import { createWorkspaceCache } from "./utils/driveCache";
 import { category, kinds } from "./utils/category";
 import { House, Clock3, ChartPie } from "lucide-react";
 import { Breakdown, Quick, ExtraDialog } from "./component/Workspace";
@@ -48,6 +49,8 @@ const route = () => {
 };
 const safeMessage = (e) => e.message || "Please try again.";
 export default function OpenDrive() {
+  const [cache] = useState(createWorkspaceCache);
+  const storageSerial = useRef(0);
   const { user, logout } = useAuth();
   const [{ view, id }, setRoute] = useState(route);
   const [page, setPage] = useState(null),
@@ -74,11 +77,12 @@ export default function OpenDrive() {
   const globalSearch = !!query.trim() && view !== "trash";
   const dashboard = view === "dashboard" && !globalSearch;
   useEffect(() => {
+    if (view !== "trash") return;
     api
       .policy()
       .then((v) => setAuto(v === true))
       .catch(() => {});
-  }, []);
+  }, [view]);
   const home = view === "home" && !globalSearch,
     trash = view === "trash";
   useEffect(() => {
@@ -90,33 +94,44 @@ export default function OpenDrive() {
   }, [grid]);
   const load = useCallback(async () => {
     const seq = ++serial.current;
-    setLoading(true);
     setError("");
     setSelected([]);
-    if (!globalSearch)
-      api
-        .usage()
-        .then((s) => {
-          if (seq === serial.current) setStorage(s);
-        })
-        .catch(() => {
-          if (seq === serial.current) setStorage(null);
-        });
+    const usageSeq = ++storageSerial.current;
+    const usage = cache.usage.read("usage", api.usage);
+    if (usage.pending) {
+      usage.pending.then(
+        (data) => { if (usageSeq === storageSerial.current) setStorage(data); },
+        () => { if (usageSeq === storageSerial.current) setStorage(null); },
+      );
+    } else setStorage(usage.value);
+
+    function read(tab, folder) {
+      return cache.pages.read(JSON.stringify([tab, folder]), () => api.list(tab, folder));
+    }
+    const listing = globalSearch
+      ? { pending: api.list("search", undefined, query.trim()) }
+      : dashboard ? read("recent") : read(view, id);
+    const stars = dashboard ? read("star") : null;
+    function display(data, favorites) {
+      if (!dashboard) return data;
+      return {
+        ...data,
+        quick: [
+          ...favorites.folders.map((f) => ({ ...f, folder: true })),
+          ...favorites.fileItems,
+        ],
+      };
+    }
     try {
-      const data = globalSearch
-        ? await api.list("search", undefined, query.trim())
-        : dashboard
-          ? await Promise.all([api.list("recent"), api.list("star")]).then(
-              ([recent, star]) => ({
-                ...recent,
-                quick: [
-                  ...star.folders.map((f) => ({ ...f, folder: true })),
-                  ...star.fileItems,
-                ],
-              }),
-            )
-          : await api.list(view, id);
-      if (seq === serial.current) setPage(data);
+      const cached = listing.value && (!stars || stars.value);
+      setLoading(!cached);
+      setPage(cached ? display(listing.value, stars?.value) : null);
+      if (!listing.pending && !stars?.pending) return;
+      const [data, favorites] = await Promise.all([
+        listing.pending ?? listing.value,
+        stars?.pending ?? stars?.value,
+      ]);
+      if (seq === serial.current) setPage(display(data, favorites));
     } catch (e) {
       if (seq === serial.current) {
         setPage(null);
@@ -125,19 +140,22 @@ export default function OpenDrive() {
     } finally {
       if (seq === serial.current) setLoading(false);
     }
-  }, [view, id, query, globalSearch, dashboard]);
+  }, [cache, view, id, query, globalSearch, dashboard]);
+
+  function refresh(includeStorage = true) {
+    cache.pages.clear();
+    if (includeStorage) cache.usage.clear();
+    current.current();
+  }
   useEffect(() => {
+    ++serial.current;
     current.current = load;
-    let cancelled = false;
-    const timer = setTimeout(
-      () => {
-        if (!cancelled) load();
-      },
-      globalSearch ? 230 : 0,
-    );
+    const timer = globalSearch ? setTimeout(load, 230) : undefined;
+    if (!globalSearch) load();
     function change() {
       setDrawer(false);
       setModal(null);
+      setLoading(true);
       setPage(null);
       setQuery("");
       setKind("All types");
@@ -148,7 +166,6 @@ export default function OpenDrive() {
     window.addEventListener("hashchange", change);
     return () => {
       clearTimeout(timer);
-      cancelled = true;
       window.removeEventListener("hashchange", change);
     };
   }, [load, globalSearch]);
@@ -159,8 +176,8 @@ export default function OpenDrive() {
     setSelected([]);
     setQuery("");
     const hash = "#" + tab + (folder && folder !== user.id ? "/" + folder : "");
-    if (location.hash === hash) load();
-    else location.hash = hash;
+    if (location.hash !== hash) location.hash = hash;
+    else if (!query) load();
   }
   const folderList = (page?.folders || []).map((f) => ({ ...f, folder: true }));
   const items = [...folderList, ...(page?.fileItems || [])].filter(
@@ -240,7 +257,7 @@ export default function OpenDrive() {
       toast.error((done ? done + " completed. " : "") + safeMessage(e));
     } finally {
       setBusy(false);
-      if (key !== "download") current.current();
+      if (key !== "download") refresh(key === "delete");
     }
   }
   function action(key, item) {
@@ -299,7 +316,7 @@ export default function OpenDrive() {
     } finally {
       setProgress(null);
       setBusy(false);
-      current.current();
+      refresh();
     }
   }
   useEffect(() => {
@@ -422,7 +439,7 @@ export default function OpenDrive() {
               </small>
             </>
           ) : (
-            <button onClick={load}>Refresh storage</button>
+            <button onClick={() => refresh()}>Refresh storage</button>
           )}
         </div>
         <div className="profile">
@@ -483,7 +500,7 @@ export default function OpenDrive() {
             disabled={busy || loading}
             aria-label="Refresh"
             title="Refresh"
-            onClick={load}
+            onClick={() => refresh()}
           >
             <RefreshCw size={17} />
           </button>
@@ -689,7 +706,7 @@ export default function OpenDrive() {
             <div className="empty" role="alert">
               <FolderSearch />
               <h2>{error}</h2>
-              <button className="secondary" onClick={load}>
+              <button className="secondary" onClick={() => refresh()}>
                 Retry
               </button>
               <button onClick={() => go("home")}>My files</button>

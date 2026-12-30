@@ -26,7 +26,7 @@ export default function Login({ onLoginSuccess }) {
         },
       );
       if (!res.ok) throw Error();
-      await onLoginSuccess();
+      await onLoginSuccess(await res.json());
     }
     finish().catch(() => {
       setError(

@@ -47,6 +47,7 @@ public class DriveQueryService {
         response.setAncestor(List.of());
         var dirs = where("userId").is(user).and("trashed").is(view == View.TRASH);
         var files = where("userId").is(user).and("trashed").is(view == View.TRASH);
+        Map<String,String> names = new HashMap<>();
         if (view == View.DIRECTORY) {
             var current = folders.folder(user,id);
             response.setName(current.getName());
@@ -54,10 +55,15 @@ public class DriveQueryService {
                 throw new ResponseStatusException(CONFLICT,"Restore the folder first");
             response.setAncestor(folders.parents(user,current.getAncestors()).stream()
                     .map(p -> new AncestorProjection(p.getId(),p.getName())).toList());
+            // Directory entries share the breadcrumb we already loaded.
+            response.getAncestor().forEach(a -> names.put(a.id(), a.name()));
+            names.put(id, current.getName());
             dirs.and("parentFolderId").is(id);
             files.and("folderId").is(id);
         } else if (view != View.TRASH) {
-            var hidden = db.find(query(where("userId").is(user).and("trashed").is(true)),Folder.class)
+            var hiddenQuery = query(where("userId").is(user).and("trashed").is(true));
+            hiddenQuery.fields().include("_id");
+            var hidden = db.find(hiddenQuery,Folder.class)
                     .stream().map(Folder::getId).toList();
             dirs.and("ancestors").nin(hidden).and("parentFolderId").ne(null);
             files.and("ancestors").nin(hidden);
@@ -78,10 +84,13 @@ public class DriveQueryService {
         Set<String> ids = new HashSet<>();
         results.forEach(f -> ids.addAll(f.getAncestors()));
         fileList.forEach(f -> ids.addAll(f.getAncestors()));
-        Map<String,String> names = new HashMap<>();
-        if (!ids.isEmpty()) db.find(query(where("userId").is(user).and("_id").in(ids)),Folder.class)
-                .forEach(f -> names.put(f.getId(),f.getName()));
         names.put(user,"My files");
+        ids.removeAll(names.keySet());
+        if (!ids.isEmpty()) {
+            var parents = query(where("userId").is(user).and("_id").in(ids));
+            parents.fields().include("_id").include("name");
+            db.find(parents,Folder.class).forEach(f -> names.put(f.getId(),f.getName()));
+        }
         java.util.function.Function<List<String>,String> path = ancestors -> String.join(" / ",
                 ancestors.stream().map(i -> names.getOrDefault(i,"…")).toList());
         Map<String,Integer> counts = new HashMap<>();
